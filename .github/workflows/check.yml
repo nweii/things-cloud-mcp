@@ -1,4 +1,4 @@
-# Type-checks the Worker and tests sync and scheduling against a fake Things Cloud.
+# Type-checks and lints the Worker, and tests sync and scheduling against a fake Things Cloud.
 name: Check
 
 on:
@@ -20,3 +20,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run lint

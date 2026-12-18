@@ -10,7 +10,7 @@ This is a fork of [wbopan/things-cloud-mcp](https://github.com/wbopan/things-clo
 - **Sort index guard.** Every task commit leaves the task with a sort index of at least 1. Things crashes on every synced device when it processes a commit that leaves a task with an index of zero or below. Upstream clamps the index only when creating items, so editing or trashing an old item with a bad index can still trigger the crash.
 - **Long legacy histories.** Accounts dating back to Things 2 load: the `Settings` record and `Contact` records are skipped, and the first sync applies history page by page instead of holding it all in memory. This is upstream's [pull request 41](https://github.com/wbopan/things-cloud-mcp/pull/41), not yet merged there.
 - **Sign-in redirect.** After sign-in the browser goes straight back to the client instead of stopping on a success page.
-- **CI.** Pull requests run `npm run check`.
+- **CI and lint.** Pull requests run `npm run check` and `npm run lint` (Oxlint with Cloudflare's preset). The lint setup stays in this fork; rules that upstream's code breaks by design are turned off in `oxlint.config.ts`, each with its reason.
 
 Deploy it with your own Wrangler config. The committed `wrangler.jsonc` keeps upstream's route and D1 ID. A private config can go in `wrangler.production.jsonc`, which is gitignored; pass it to Wrangler with `-c`.
 
