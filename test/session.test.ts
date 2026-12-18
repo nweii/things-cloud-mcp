@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, Server } from "node:http";
 import { Session, Store, Meta } from "../src/session";
-import { State } from "../src/things";
+import { State, withSafeSortIndexes } from "../src/things";
 
 class Fake {
   hid = "test-history";
@@ -364,4 +364,24 @@ test("updates never leave a task with a non-positive sort index", async () => {
   } finally {
     fake.stop();
   }
+});
+
+test("withSafeSortIndexes covers explicit, missing and null indexes without mutating its input", () => {
+  const state = new State();
+  state.update([
+    { uuid: TASK, t: 0, e: "Task6", p: task("Old item", { ix: -3 }) },
+    { uuid: AREA, t: 0, e: "Task6", p: task("Fine item", { ix: 12 }) },
+  ]);
+  const input = [
+    { uuid: TASK, t: 1, e: "Task6", p: { tr: true } },
+    { uuid: AREA, t: 1, e: "Task6", p: { tt: "x" } },
+    { uuid: AREA, t: 1, e: "Task6", p: { ix: -7 } },
+    { uuid: AREA, t: 1, e: "Task6", p: { ix: null } },
+    { uuid: "4WfT7Xc9RdWkqhYbm5fQmE", t: 0, e: "Task6", p: task("New, no index", { ix: undefined }) },
+    { uuid: "4WfT7Xc9RdWkqhYbm5fQmF", t: 0, e: "Area3", p: { tt: "Area", ix: 0 } },
+  ];
+  const before = JSON.stringify(input);
+  const out = withSafeSortIndexes(input, state);
+  assert.equal(JSON.stringify(input), before);
+  assert.deepEqual(out.map((e) => e.p.ix), [1, undefined, 1, null, 1, 0]);
 });

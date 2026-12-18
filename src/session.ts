@@ -3,7 +3,7 @@
 // every operation on it; persistence goes through the Store interface so the
 // same code runs in tests without a Durable Object.
 
-import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT, healSortIndexes } from "./things";
+import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT, withSafeSortIndexes } from "./things";
 import { runTool, Envelope, ToolError, activeCounts } from "./tools";
 import { diagnose } from "./diagnose";
 
@@ -211,10 +211,10 @@ export class Session {
         throw new Error(`pre-write sync: ${e?.message ?? e}`);
       }
       // Checked against the state just synced, so an item's current index counts.
-      healSortIndexes(expected, this.state!);
+      const events = withSafeSortIndexes(expected, this.state!);
       const cur: Cursor = { ...this.meta!.cursor };
       try {
-        await this.client!.commit(cur, expected);
+        await this.client!.commit(cur, events);
       } catch (e: any) {
         // 409 OutdatedAncestor: another device committed after our sync. The
         // commit was rejected cleanly, so sync again and resend.
@@ -225,7 +225,7 @@ export class Session {
           try {
             delta = await this.incrementalSync();
           } catch {}
-          if (containsExpected(delta, expected)) return;
+          if (containsExpected(delta, events)) return;
           throw new Error(`${e.message}; reconciliation did not confirm the commit, do not retry automatically`);
         }
         throw new Error(`commit rejected: ${e?.message ?? e}`);
@@ -233,7 +233,7 @@ export class Session {
       // A confirmed commit advances exactly one index: apply the same events
       // locally so a later read failure cannot turn success into failure.
       try {
-        this.state!.update(expected);
+        this.state!.update(events);
       } catch (e: any) {
         throw new Error(`commit succeeded but local state apply failed: ${e?.message ?? e}`);
       }

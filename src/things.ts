@@ -449,22 +449,27 @@ export class State {
 // when it processes a Task6 commit that leaves an item with ix <= 0.
 export const MIN_SORT_INDEX = 1;
 
-// Makes every Task6 event in a commit leave its item with a safe sort index.
-// An explicit ix below the minimum is raised to it. An update that sets no ix
-// still re-emits the item, so when the item's stored index is non-positive (old
-// items made by other tools or earlier Things versions) the update gets a safe
-// ix as well; a trash is the common case. Mutates the payloads in place.
-export function healSortIndexes(items: RawItem[], state: State): void {
-  for (const it of items) {
-    if (it.e !== "Task6" || !it.p || typeof it.p !== "object") continue;
-    if (has(it.p, "ix")) {
-      if (typeof it.p.ix === "number" && it.p.ix < MIN_SORT_INDEX) it.p.ix = MIN_SORT_INDEX;
-      continue;
-    }
-    if (it.t !== 1) continue;
-    const task = state.tasks.get(it.uuid);
-    if (task && task.index < MIN_SORT_INDEX) it.p.ix = MIN_SORT_INDEX;
-  }
+// Returns the commit's events with every Task6 event leaving its item at a safe
+// sort index. A numeric ix below the minimum is raised to it. A create without
+// a numeric ix would leave the index at 0, so it gets the minimum. An update that sets no ix still re-emits the item, so when the
+// item's stored index is non-positive (old items made by other tools or
+// earlier Things versions) it gets the minimum too; a trash is the common
+// case. Other events are returned unchanged; the input is not modified, so
+// each attempt of a retried commit is checked against freshly synced state.
+export function withSafeSortIndexes(items: RawItem[], state: State): RawItem[] {
+  return items.map((it) => {
+    if (it.e !== "Task6" || !it.p || typeof it.p !== "object") return it;
+    if (!needsSafeIndex(it, state)) return it;
+    return { ...it, p: { ...it.p, ix: MIN_SORT_INDEX } };
+  });
+}
+
+function needsSafeIndex(it: RawItem, state: State): boolean {
+  if (typeof it.p.ix === "number") return it.p.ix < MIN_SORT_INDEX;
+  if (it.t === 0) return true;
+  if (it.t !== 1) return false;
+  const task = state.tasks.get(it.uuid);
+  return task !== undefined && task.index < MIN_SORT_INDEX;
 }
 
 // The account-settings record lives under the fixed ID "Settings". It is never a

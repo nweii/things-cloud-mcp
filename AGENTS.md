@@ -20,7 +20,7 @@ Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the enviro
 - `src/things.ts`: Things Cloud client, wire decoding, the in-memory task graph (`State`), date and recurrence helpers.
 - `src/tools.ts`: the 23 tool handlers; `src/tools.json`: their definitions as served by tools/list (names, descriptions, input and output schemas, annotations).
 - `src/diagnose.ts`: `things_diagnose`.
-- `src/pages.ts`: the OAuth sign-in and success pages. `public/`: landing, docs and how-it-works pages, served as static assets before the Worker runs.
+- `src/pages.ts`: the OAuth sign-in page. `public/`: landing, docs and how-it-works pages, served as static assets before the Worker runs.
 - `migrations/`: D1 schema.
 
 ## State
