@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Things Cloud MCP: a remote, multi-user MCP server for Things 3, running as one Cloudflare Worker at https://thingscloudmcp.com. Source of truth is `apps/things-mcp` in the owner's infra monorepo; github.com/wbopan/things-cloud-mcp is its public mirror (copy changes over, then handle issues and PRs there).
+Things Cloud MCP: a remote, multi-user MCP server for Things 3, running as one Cloudflare Worker. This repository is a public fork of github.com/wbopan/things-cloud-mcp (itself a mirror of upstream's private source). README.md's "About this fork" lists what the fork changes; keep it current when a change makes the fork differ further from upstream, and keep deployment hostnames, account IDs and other private details out of the repository (deploy config lives in the gitignored `wrangler.production.jsonc`).
 
 ## Build, test, deploy
 
@@ -20,7 +20,7 @@ Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the enviro
 - `src/things.ts`: Things Cloud client, wire decoding, the in-memory task graph (`State`), date and recurrence helpers.
 - `src/tools.ts`: the 23 tool handlers; `src/tools.json`: their definitions as served by tools/list (names, descriptions, input and output schemas, annotations).
 - `src/diagnose.ts`: `things_diagnose`.
-- `src/pages.ts`: the OAuth sign-in and success pages. `public/`: landing, docs and how-it-works pages, served as static assets before the Worker runs.
+- `src/pages.ts`: the OAuth sign-in page. `public/`: landing, docs and how-it-works pages, served as static assets before the Worker runs.
 - `migrations/`: D1 schema.
 
 ## State
@@ -39,7 +39,7 @@ Synchronization is fail-closed:
 - A credential different from the last verified one is verified against Things Cloud before the cached graph is read.
 - Initial load builds the whole graph first; incremental sync fetches into a cloned cursor and applies the validated delta atomically.
 - Never fall back to a full rebuild after an incremental error. The one exception is a replaced history (Things Cloud account reset): a 404 or a regressed cursor, confirmed by Verify returning a different history key or a head below our cursor.
-- Reject unknown schema versions, entity kinds, actions, malformed payloads, cursor regression and no-progress pagination. `Settings<digits>` records and the Mail to Things queue (`Command`, `Command3`, exact versions only) are ignored on purpose.
+- Reject unknown schema versions, entity kinds, actions, malformed payloads, cursor regression and no-progress pagination. `Settings<digits>` records, the record with ID `Settings` (whatever its kind), `Contact` records and the Mail to Things queue (`Command`, `Command3`; exact versions only) are ignored on purpose.
 
 Writes:
 

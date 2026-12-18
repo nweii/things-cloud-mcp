@@ -3,7 +3,7 @@
 // every operation on it; persistence goes through the Store interface so the
 // same code runs in tests without a Durable Object.
 
-import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT } from "./things";
+import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT, withSafeSortIndexes } from "./things";
 import { runTool, Envelope, ToolError, activeCounts } from "./tools";
 import { diagnose } from "./diagnose";
 
@@ -111,26 +111,28 @@ export class Session {
   }
 
   // Initial load only; never used as a fallback after an incremental error.
+  // Each page is applied to a private State as it arrives and then dropped, so
+  // memory holds the graph plus one page, never the whole raw history (a long
+  // history exceeds the Durable Object's 128 MB). Nothing is stored or exposed
+  // until the last page is applied: any error discards the partial graph.
   private async fullRebuild(historyID: string, cred: string): Promise<void> {
     const cur: Cursor = { id: historyID, latestServerIndex: 0, loadedServerIndex: 0, latestSchemaVersion: 0 };
-    const all: RawItem[] = [];
+    const state = new State();
     let start = 0;
     for (;;) {
       const { items, hasMore } = await this.client!.items(cur, start).catch((e) => {
         throw new Error(`fetch items: ${e?.message ?? e}`);
       });
       if (items.length === 0) break;
-      all.push(...items);
+      try {
+        state.update(items);
+      } catch (e: any) {
+        throw new Error(`rebuild state: ${e?.message ?? e}`);
+      }
+      state.takeDirty();
       if (!hasMore) break;
       start = cur.loadedServerIndex;
     }
-    const state = new State();
-    try {
-      state.update(all);
-    } catch (e: any) {
-      throw new Error(`rebuild state: ${e?.message ?? e}`);
-    }
-    state.takeDirty();
     this.state = state;
     this.meta = { cred, cursor: cur };
     this.store.replaceAll(this.meta, state);
@@ -208,9 +210,11 @@ export class Session {
       } catch (e: any) {
         throw new Error(`pre-write sync: ${e?.message ?? e}`);
       }
+      // Checked against the state just synced, so an item's current index counts.
+      const events = withSafeSortIndexes(expected, this.state!);
       const cur: Cursor = { ...this.meta!.cursor };
       try {
-        await this.client!.commit(cur, expected);
+        await this.client!.commit(cur, events);
       } catch (e: any) {
         // 409 OutdatedAncestor: another device committed after our sync. The
         // commit was rejected cleanly, so sync again and resend.
@@ -221,7 +225,7 @@ export class Session {
           try {
             delta = await this.incrementalSync();
           } catch {}
-          if (containsExpected(delta, expected)) return;
+          if (containsExpected(delta, events)) return;
           throw new Error(`${e.message}; reconciliation did not confirm the commit, do not retry automatically`);
         }
         throw new Error(`commit rejected: ${e?.message ?? e}`);
@@ -229,7 +233,7 @@ export class Session {
       // A confirmed commit advances exactly one index: apply the same events
       // locally so a later read failure cannot turn success into failure.
       try {
-        this.state!.update(expected);
+        this.state!.update(events);
       } catch (e: any) {
         throw new Error(`commit succeeded but local state apply failed: ${e?.message ?? e}`);
       }

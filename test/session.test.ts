@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, Server } from "node:http";
 import { Session, Store, Meta } from "../src/session";
-import { State } from "../src/things";
+import { State, withSafeSortIndexes } from "../src/things";
 
 class Fake {
   hid = "test-history";
@@ -210,6 +210,52 @@ test("sync fails closed on a cursor regression and on unknown kinds", async () =
   }
 });
 
+test("the Settings record is ignored whatever its kind; other unknown kinds still fail", async () => {
+  const { fake, session } = await setup();
+  try {
+    fake.maps.push({ Settings: { t: 1, e: "-", p: {} } });
+    const r = await session.callTool("a@b.c", "pw", "things_find_tasks", {});
+    assert.equal(r.error, undefined, r.error);
+    assert.deepEqual(r.data.map((t: any) => t.title), ["Write report"]);
+    fake.maps.push({ NotSettings: { t: 1, e: "-", p: {} } });
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.match((await session.callTool("a@b.c", "pw", "things_find_tasks", {})).error!, /unsupported kind "-"/);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("Contact records are ignored; a newer Contact version still fails", async () => {
+  const { fake, session } = await setup();
+  try {
+    fake.maps.push({ "13595CAF-A58A-4CC0-8136-C9D3F7365F69": { t: 0, e: "Contact", p: { n: "Someone" } } });
+    const r = await session.callTool("a@b.c", "pw", "things_find_tasks", {});
+    assert.equal(r.error, undefined, r.error);
+    assert.deepEqual(r.data.map((t: any) => t.title), ["Write report"]);
+    fake.maps.push({ X: { t: 0, e: "Contact2", p: {} } });
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.match((await session.callTool("a@b.c", "pw", "things_find_tasks", {})).error!, /unsupported kind "Contact2"/);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("diagnose folds the history in page by page: counts and graph cover every page", async () => {
+  const { fake, session } = await setup();
+  try {
+    fake.maps.push({ Y: { t: 0, e: "Area3", p: { tt: "Late", ix: 1 } } });
+    fake.maps.push({ "13595CAF-A58A-4CC0-8136-C9D3F7365F69": { t: 0, e: "Contact", p: {} } });
+    const r = await session.runDiagnose("a@b.c", "pw");
+    assert.equal(r.error, undefined, r.error);
+    const report = JSON.stringify(r.data);
+    assert.match(report, /Total items fetched: 5 across 3 pages/);
+    assert.match(report, /Item types: map\[Area3:2 Contact:1 Settings5:1 Task6:1\]/);
+    assert.match(report, /State rebuilt: 1 tasks, 2 areas, 0 tags, 0 checklist items/);
+  } finally {
+    fake.stop();
+  }
+});
+
 test("an uncertain commit is reconciled from history, never retried", async () => {
   const { fake, session } = await setup();
   try {
@@ -296,4 +342,46 @@ test("an account reset (new history) is rebuilt instead of failing forever", asy
   } finally {
     fake.stop();
   }
+});
+
+test("updates never leave a task with a non-positive sort index", async () => {
+  const { fake, session } = await setup();
+  try {
+    const poisoned = "4WfT7Xc9RdWkqhYbm5fQmC";
+    const healthy = "4WfT7Xc9RdWkqhYbm5fQmD";
+    fake.maps.push({ [poisoned]: { t: 0, e: "Task6", p: task("Old item", { ix: -5388 }) } });
+    fake.maps.push({ [healthy]: { t: 0, e: "Task6", p: task("Fine item", { ix: 12 }) } });
+
+    // Trashing sets no ix, but re-emits the item: the commit must repair its index.
+    const trashed = await session.callTool("a@b.c", "pw", "things_edit_item", { uuid: poisoned, status: "trashed" });
+    assert.equal(trashed.error, undefined, trashed.error);
+    assert.equal(fake.commits.at(-1)[poisoned].p.ix, 1);
+
+    // An edit to an item with a valid index leaves the index alone.
+    const edited = await session.callTool("a@b.c", "pw", "things_edit_item", { uuid: healthy, title: "Renamed" });
+    assert.equal(edited.error, undefined, edited.error);
+    assert.equal("ix" in fake.commits.at(-1)[healthy].p, false);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("withSafeSortIndexes covers explicit, missing and null indexes without mutating its input", () => {
+  const state = new State();
+  state.update([
+    { uuid: TASK, t: 0, e: "Task6", p: task("Old item", { ix: -3 }) },
+    { uuid: AREA, t: 0, e: "Task6", p: task("Fine item", { ix: 12 }) },
+  ]);
+  const input = [
+    { uuid: TASK, t: 1, e: "Task6", p: { tr: true } },
+    { uuid: AREA, t: 1, e: "Task6", p: { tt: "x" } },
+    { uuid: AREA, t: 1, e: "Task6", p: { ix: -7 } },
+    { uuid: AREA, t: 1, e: "Task6", p: { ix: null } },
+    { uuid: "4WfT7Xc9RdWkqhYbm5fQmE", t: 0, e: "Task6", p: task("New, no index", { ix: undefined }) },
+    { uuid: "4WfT7Xc9RdWkqhYbm5fQmF", t: 0, e: "Area3", p: { tt: "Area", ix: 0 } },
+  ];
+  const before = JSON.stringify(input);
+  const out = withSafeSortIndexes(input, state);
+  assert.equal(JSON.stringify(input), before);
+  assert.deepEqual(out.map((e) => e.p.ix), [1, undefined, 1, null, 1, 0]);
 });
