@@ -444,6 +444,29 @@ export class State {
   }
 }
 
+// The smallest sort index (ix) Things tolerates. Its sync engine crashes on
+// every device (an EXC_BREAKPOINT precondition in LegacySCHistoryPerformSync)
+// when it processes a Task6 commit that leaves an item with ix <= 0.
+export const MIN_SORT_INDEX = 1;
+
+// Makes every Task6 event in a commit leave its item with a safe sort index.
+// An explicit ix below the minimum is raised to it. An update that sets no ix
+// still re-emits the item, so when the item's stored index is non-positive (old
+// items made by other tools or earlier Things versions) the update gets a safe
+// ix as well; a trash is the common case. Mutates the payloads in place.
+export function healSortIndexes(items: RawItem[], state: State): void {
+  for (const it of items) {
+    if (it.e !== "Task6" || !it.p || typeof it.p !== "object") continue;
+    if (has(it.p, "ix")) {
+      if (typeof it.p.ix === "number" && it.p.ix < MIN_SORT_INDEX) it.p.ix = MIN_SORT_INDEX;
+      continue;
+    }
+    if (it.t !== 1) continue;
+    const task = state.tasks.get(it.uuid);
+    if (task && task.index < MIN_SORT_INDEX) it.p.ix = MIN_SORT_INDEX;
+  }
+}
+
 // Records that carry no task-graph state: versioned account settings, and the
 // Mail to Things queue (Command holds a forwarded email until a Things app turns
 // it into an ordinary task; Command3 is the queue entry's deletion). Command is

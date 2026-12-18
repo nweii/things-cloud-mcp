@@ -297,3 +297,25 @@ test("an account reset (new history) is rebuilt instead of failing forever", asy
     fake.stop();
   }
 });
+
+test("updates never leave a task with a non-positive sort index", async () => {
+  const { fake, session } = await setup();
+  try {
+    const poisoned = "4WfT7Xc9RdWkqhYbm5fQmC";
+    const healthy = "4WfT7Xc9RdWkqhYbm5fQmD";
+    fake.maps.push({ [poisoned]: { t: 0, e: "Task6", p: task("Old item", { ix: -5388 }) } });
+    fake.maps.push({ [healthy]: { t: 0, e: "Task6", p: task("Fine item", { ix: 12 }) } });
+
+    // Trashing sets no ix, but re-emits the item: the commit must repair its index.
+    const trashed = await session.callTool("a@b.c", "pw", "things_edit_item", { uuid: poisoned, status: "trashed" });
+    assert.equal(trashed.error, undefined, trashed.error);
+    assert.equal(fake.commits.at(-1)[poisoned].p.ix, 1);
+
+    // An edit to an item with a valid index leaves the index alone.
+    const edited = await session.callTool("a@b.c", "pw", "things_edit_item", { uuid: healthy, title: "Renamed" });
+    assert.equal(edited.error, undefined, edited.error);
+    assert.equal("ix" in fake.commits.at(-1)[healthy].p, false);
+  } finally {
+    fake.stop();
+  }
+});

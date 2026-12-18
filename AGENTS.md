@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Things Cloud MCP: a remote, multi-user MCP server for Things 3, running as one Cloudflare Worker at https://thingscloudmcp.com. Source of truth is `apps/things-mcp` in the owner's infra monorepo; github.com/wbopan/things-cloud-mcp is its public mirror (copy changes over, then handle issues and PRs there).
+Things Cloud MCP: a remote, multi-user MCP server for Things 3, running as one Cloudflare Worker. This repository is a public fork of github.com/wbopan/things-cloud-mcp (itself a mirror of upstream's private source). README.md's "About this fork" lists what the fork changes; keep it current when a change makes the fork differ further from upstream, and keep deployment hostnames, account IDs and other private details out of the repository (deploy config lives in the gitignored `wrangler.production.jsonc`).
 
 ## Build, test, deploy
 

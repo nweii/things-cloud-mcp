@@ -3,7 +3,7 @@
 // every operation on it; persistence goes through the Store interface so the
 // same code runs in tests without a Durable Object.
 
-import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT } from "./things";
+import { State, ThingsClient, Cursor, RawItem, CommitUncertainError, APIError, EntityKind, API_ENDPOINT, healSortIndexes } from "./things";
 import { runTool, Envelope, ToolError, activeCounts } from "./tools";
 import { diagnose } from "./diagnose";
 
@@ -208,6 +208,8 @@ export class Session {
       } catch (e: any) {
         throw new Error(`pre-write sync: ${e?.message ?? e}`);
       }
+      // Checked against the state just synced, so an item's current index counts.
+      healSortIndexes(expected, this.state!);
       const cur: Cursor = { ...this.meta!.cursor };
       try {
         await this.client!.commit(cur, expected);
