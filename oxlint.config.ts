@@ -34,9 +34,6 @@ export default defineConfig({
     // Empty catches are deliberate fallbacks (optional share links, malformed input, a failed
     // reconciliation read that falls through to the fail-closed error).
     "no-empty": "off",
-    // Wrapped errors become tool error text, and the Worker never logs Things responses, so the
-    // prefixed message is the useful part; a `cause` would not reach anyone.
-    "preserve-caught-error": "off",
     // `new Promise((r) => setTimeout(r, ms))` is the codebase's sleep.
     "no-promise-executor-return": "off",
     // Helpers stay beside the handler that uses them.

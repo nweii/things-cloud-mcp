@@ -98,7 +98,7 @@ export class Session {
     const client = new ThingsClient(email, password, this.endpoint);
     const verified = await client.verify();
     const cursor = await client.history(verified.historyKey).catch((e) => {
-      throw new Error(`get authoritative history ${verified.historyKey}: ${e?.message ?? e}`);
+      throw new Error(`get authoritative history ${verified.historyKey}: ${e?.message ?? e}`, { cause: e });
     });
     this.client = client;
     if (this.meta && this.meta.cursor.id === verified.historyKey) {
@@ -121,13 +121,13 @@ export class Session {
     let start = 0;
     for (;;) {
       const { items, hasMore } = await this.client!.items(cur, start).catch((e) => {
-        throw new Error(`fetch items: ${e?.message ?? e}`);
+        throw new Error(`fetch items: ${e?.message ?? e}`, { cause: e });
       });
       if (items.length === 0) break;
       try {
         state.update(items);
       } catch (e: any) {
-        throw new Error(`rebuild state: ${e?.message ?? e}`);
+        throw new Error(`rebuild state: ${e?.message ?? e}`, { cause: e });
       }
       state.takeDirty();
       if (!hasMore) break;
@@ -187,7 +187,7 @@ export class Session {
       try {
         this.state!.update(delta);
       } catch (e: any) {
-        throw new Error(`apply incremental state: ${e?.message ?? e}`);
+        throw new Error(`apply incremental state: ${e?.message ?? e}`, { cause: e });
       }
     }
     this.meta = { ...this.meta!, cursor: cur };
@@ -202,13 +202,13 @@ export class Session {
     try {
       new State().update(expected);
     } catch (e: any) {
-      throw new Error(`validate commit payload: ${e?.message ?? e}`);
+      throw new Error(`validate commit payload: ${e?.message ?? e}`, { cause: e });
     }
     for (let attempt = 0; ; attempt++) {
       try {
         await this.syncOrRecover();
       } catch (e: any) {
-        throw new Error(`pre-write sync: ${e?.message ?? e}`);
+        throw new Error(`pre-write sync: ${e?.message ?? e}`, { cause: e });
       }
       // Checked against the state just synced, so an item's current index counts.
       const events = withSafeSortIndexes(expected, this.state!);
@@ -226,16 +226,16 @@ export class Session {
             delta = await this.incrementalSync();
           } catch {}
           if (containsExpected(delta, events)) return;
-          throw new Error(`${e.message}; reconciliation did not confirm the commit, do not retry automatically`);
+          throw new Error(`${e.message}; reconciliation did not confirm the commit, do not retry automatically`, { cause: e });
         }
-        throw new Error(`commit rejected: ${e?.message ?? e}`);
+        throw new Error(`commit rejected: ${e?.message ?? e}`, { cause: e });
       }
       // A confirmed commit advances exactly one index: apply the same events
       // locally so a later read failure cannot turn success into failure.
       try {
         this.state!.update(events);
       } catch (e: any) {
-        throw new Error(`commit succeeded but local state apply failed: ${e?.message ?? e}`);
+        throw new Error(`commit succeeded but local state apply failed: ${e?.message ?? e}`, { cause: e });
       }
       cur.loadedServerIndex = cur.latestServerIndex;
       this.meta = { ...this.meta!, cursor: cur };
