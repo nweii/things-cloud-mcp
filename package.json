@@ -5,12 +5,16 @@
   "scripts": {
     "deploy": "wrangler d1 migrations apply things-mcp --remote && wrangler deploy",
     "check": "tsc --noEmit && esbuild test/*.test.ts --bundle --platform=node --format=esm --outdir=.test --log-level=warning && node --test .test/*.js",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "lint": "oxlint ."
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.1.0",
     "@cloudflare/workers-types": "^5.20261113.1",
+    "@oxlint/plugins": "1.94.0",
+    "esbuild": "^0.28.2",
+    "oxlint": "1.94.0",
     "typescript": "^5.9.0",
-    "wrangler": "^4.162.0",
-    "esbuild": "^0.28.2"
+    "wrangler": "^4.162.0"
   }
 }
