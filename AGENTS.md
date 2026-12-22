@@ -7,11 +7,20 @@ Things Cloud MCP: a remote, multi-user MCP server for Things 3, running as one C
 ```bash
 npm install
 npm run check    # tsc + node tests against a fake Things Cloud
+npm run lint     # Oxlint: Cloudflare's preset plus vendored anti-slop rules
 npm run dev      # wrangler dev; needs .dev.vars with JWT_SECRET and CREDENTIALS_KEY
 npm run deploy   # applies D1 migrations, then wrangler deploy
 ```
 
 Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment (where the owner keeps them is in the infra repo's notes).
+
+## Lint
+
+`oxlint.config.ts`, `tools/oxlint/` and the lint scripts belong to this fork and are never contributed upstream. The config turns off each rule that upstream's code breaks by design, with the reason beside it, so lint holds new code to the patterns the codebase already follows. Write fork code that passes it; don't restyle upstream's code to satisfy a rule.
+
+When a port from upstream fails lint, decide per rule: turn the rule off with a reason if upstream's code breaks it by design, or fix the finding if it is a real bug and send the fix upstream too. When a port conflicts in `package-lock.json`, keep upstream's side and run `npm install`.
+
+To contribute a fix upstream, branch from upstream's `main` and cherry-pick only the fix commit.
 
 ## Layout
 
